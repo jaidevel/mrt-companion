@@ -5,7 +5,7 @@ Private single-user workbook for a fixed week of time mapping and life analysis.
 ## What it is
 
 - Package name `mrt-companion`; product title **MRT Companion**.
-- Node.js **20+**, **no npm dependencies**. One process: `npm start` → `node server.mjs`.
+- Node.js **20+**, **no npm dependencies**. One process: `npm start` → `node --env-file=.env server.mjs`.
 - Static UI in `public/` (`index.html`, `app.js`, `style.css`). Server is `server.mjs` only.
 - One user, one active tab. Concurrent tabs can overwrite each other. No accounts, sync, or on-disk encryption.
 - Exercise copy inside the UI may still say «mitt liv» (e.g. chapter headline); that is workbook content, not the product name.
@@ -33,14 +33,15 @@ Persist path: `$DATA_DIR/life.json` (default `./data`). Writes: copy to `life.js
 
 | Method | Path | Notes |
 | --- | --- | --- |
-| GET | `/`, `/app.js`, `/style.css` | From `public/` |
-| GET | `/api/life` | File contents, or `null` if missing |
-| PUT | `/api/life` | JSON body; rejects cross-site `sec-fetch-site`, non-JSON, >2MB, invalid shape |
+| GET | `/`, `/app.js`, `/style.css` | From `public/`. No auth, so the login screen can load. |
+| GET | `/api/life` | When `APP_PASSWORD` is set, requires Basic auth user **`jaidev`**. File contents, or `null` if missing. |
+| PUT | `/api/life` | Same Basic auth. JSON body; rejects cross-site `sec-fetch-site`, non-JSON, >2MB, invalid shape. |
 
-Security headers are set on every response. If `APP_PASSWORD` is set, Basic auth user is **`admin`**. Binding to a non-loopback host **requires** `APP_PASSWORD`. Prefer `HOST=127.0.0.1` behind a reverse proxy or SSH tunnel.
+Security headers are set on every response. Password comes only from `APP_PASSWORD` (never hardcode it). Binding to a non-loopback host **requires** `APP_PASSWORD`. Prefer `HOST=127.0.0.1` behind a reverse proxy or SSH tunnel.
 
 ## Front end behaviour
 
+- Login form (`#login`) stores `btoa(user:password)` in `sessionStorage` key `mrt-auth` and sends `Authorization: Basic …` on every `/api/life` call. `401` shows the form again. «Logg ut» clears the key and reloads.
 - Two tabs: Tidskartlegging (`#time`) and Livsanalyse (`#life`).
 - Time inputs are hours in **15-minute** steps (stored as minutes). Metrics assume a 168-hour week (`10080` minutes).
 - Autosave: dirty → status «Ikke lagret ennå» → debounced PUT (~350ms). Retry button on failure. `beforeunload` when dirty/saving.
@@ -56,11 +57,12 @@ node --env-file=/path/to/private.env server.mjs
 
 Useful env: `HOST`, `PORT` (default `8080`), `DATA_DIR`, `APP_PASSWORD`.
 
-There is no test suite. After behaviour or API changes, smoke: load UI, edit an activity and a note, confirm status reaches «Lagret», reload and verify persistence, export JSON and confirm shape.
+There is no test suite. After behaviour or API changes, smoke: with `APP_PASSWORD` set, confirm `/` loads and `/api/life` is `401` until login, then edit an activity and a note, confirm status reaches «Lagret», reload and verify persistence, export JSON and confirm shape.
 
 ## Do not
 
-- Expose the listen port publicly; do not drop Basic auth when binding beyond loopback.
+- Expose the listen port publicly; do not drop Basic auth on `/api/life` when binding beyond loopback.
+- Put the password in client code or in the repo.
 - Trust client-supplied shape without going through `valid()`.
 - Replace whole-file saves with partial merges unless the overwrite/queue model is redesigned on purpose.
 - Hand-edit live `data/life.json` while the server is running if avoidable (restore: stop server, replace file).
